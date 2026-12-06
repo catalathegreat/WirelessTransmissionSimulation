@@ -29,6 +29,11 @@ Testler: `python -m pytest -q`
 
 ## Dürüst sınırlar
 
-Metal/donatı katsayıları (`1/(1+3m)`, `1−0,35m`) ampiriktir ve prototip ölçümüyle kalibre edilmelidir.
+Metal/donatı katsayıları (`1/(1+3m)`, `1−0,35m`) ampiriktir ve prototip ölçümüyle kalibre edilmelidir. Bu katsayılar `fizik.py` içinde `shortcut:` yorumu ile işaretlenmiştir.
 Toz kHz bandında manyetik alanı ölçülebilir ölçüde etkilemediği için modele alınmamıştır.
 Çamur iletkenliği 100 kHz'de küçük etki yapar; frekans artırıldığında etki belirginleşir.
+
+## Geliştirici notları
+
+- `test_fizik.py`'deki her testin amacı satır içi Türkçe yorumla açıklanmıştır.
+- `hipotez_grafigi` (H1) boş `veri` ile çağrıldığında çökmez; `d1`/`d2` yoksa geçiş bandı çizilmez.
