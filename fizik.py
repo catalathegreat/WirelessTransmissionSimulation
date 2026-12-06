@@ -3,7 +3,8 @@
 Robot bobini (Tx) enkaz yüzeyinde gezer, gömülü sensör bobini (Rx) sabittir.
 Tüm uzunluklar metre, açılar derece, frekans Hz, gerilim volt cinsindendir.
 """
-from dataclasses import dataclass, replace
+
+from dataclasses import dataclass
 from math import erfc, pi
 
 import numpy as np
@@ -66,14 +67,42 @@ class Senaryo:
 
 
 SENARYOLAR = {
-    "Referans": Senaryo("Referans", 0.0, 0.0, 20.0, 0.0, 0.0, 20e-6, 0,
-                        "Bozulmasız laboratuvar koşulu."),
-    "Deprem": Senaryo("Deprem", 0.6, 0.01, 25.0, 0.012, 6.0, 1.5e-3, 2,
-                      "Betonarme enkaz: donatı ve metal parçalar, artçı sarsıntılar."),
-    "Sel": Senaryo("Sel", 0.2, 0.8, 12.0, 0.008, 4.0, 0.8e-3, 0,
-                   "Çamur ve su altında kalmış gövde: yüksek iletkenlik."),
-    "Yangın": Senaryo("Yangın", 0.3, 0.02, 140.0, 0.010, 5.0, 2.5e-3, 1,
-                      "Isınan bakır teller, ark ve elektrik şebekesi gürültüsü."),
+    "Referans": Senaryo(
+        "Referans", 0.0, 0.0, 20.0, 0.0, 0.0, 20e-6, 0, "Bozulmasız laboratuvar koşulu."
+    ),
+    "Deprem": Senaryo(
+        "Deprem",
+        0.6,
+        0.01,
+        25.0,
+        0.012,
+        6.0,
+        1.5e-3,
+        2,
+        "Betonarme enkaz: donatı ve metal parçalar, artçı sarsıntılar.",
+    ),
+    "Sel": Senaryo(
+        "Sel",
+        0.2,
+        0.8,
+        12.0,
+        0.008,
+        4.0,
+        0.8e-3,
+        0,
+        "Çamur ve su altında kalmış gövde: yüksek iletkenlik.",
+    ),
+    "Yangın": Senaryo(
+        "Yangın",
+        0.3,
+        0.02,
+        140.0,
+        0.010,
+        5.0,
+        2.5e-3,
+        1,
+        "Isınan bakır teller, ark ve elektrik şebekesi gürültüsü.",
+    ),
 }
 
 
@@ -90,7 +119,9 @@ def _halka(merkez, normal, yaricap, ns):
     t = (np.arange(ns) + 0.5) * 2 * pi / ns
     e1, e2, _ = _baz(normal)
     c, s = np.cos(t)[:, None], np.sin(t)[:, None]
-    nokta = merkez[..., None, :] + yaricap * (c * e1[..., None, :] + s * e2[..., None, :])
+    nokta = merkez[..., None, :] + yaricap * (
+        c * e1[..., None, :] + s * e2[..., None, :]
+    )
     yon = yaricap * (2 * pi / ns) * (-s * e1[..., None, :] + c * e2[..., None, :])
     return nokta, yon
 
@@ -100,13 +131,17 @@ def karsilikli_induktans(sistem, konum, normal_robot, normal_sensor, parca=64):
     konum = np.atleast_2d(konum)
     normal_robot = np.atleast_2d(normal_robot)
     ns = sistem.ns
-    p1, d1 = _halka(np.zeros(3), np.asarray(normal_sensor, float), sistem.sensor.yaricap, ns)
+    p1, d1 = _halka(
+        np.zeros(3), np.asarray(normal_sensor, float), sistem.sensor.yaricap, ns
+    )
     cikti = np.empty(len(konum))
     for i in range(0, len(konum), parca):
-        p2, d2 = _halka(konum[i:i + parca], normal_robot[i:i + parca], sistem.robot.yaricap, ns)
+        p2, d2 = _halka(
+            konum[i : i + parca], normal_robot[i : i + parca], sistem.robot.yaricap, ns
+        )
         nokta = np.einsum("ik,pjk->pij", d1, d2)
         uzak = np.linalg.norm(p1[None, :, None, :] - p2[:, None, :, :], axis=-1)
-        cikti[i:i + parca] = (nokta / uzak).sum(axis=(1, 2))
+        cikti[i : i + parca] = (nokta / uzak).sum(axis=(1, 2))
     return np.abs(MU0 * sistem.robot.tur * sistem.sensor.tur / (4 * pi) * cikti)
 
 
@@ -124,9 +159,13 @@ def baglanti(sistem, sen, konum, normal_robot, normal_sensor):
         zayif = np.exp(-d / delta_m)
     else:
         zayif = 1.0
-    k = M / np.sqrt(L1 * L2) * (1 - 0.35 * sen.metal) * zayif
+    k = (
+        M / np.sqrt(L1 * L2) * (1 - 0.35 * sen.metal) * zayif
+    )  # shortcut: kuplaj katsayısı 1-0.35m ampirik, prototiple kalibre edilmeli
 
-    sonum = 1 + 3 * sen.metal
+    sonum = (
+        1 + 3 * sen.metal
+    )  # shortcut: Q sönümleme 1/(1+3m) ampirik, prototiple kalibre edilmeli
     Q1 = w * L1 / sistem.robot.direnc(f, sen.sicaklik) / sonum
     Q2 = w * L2 / sistem.sensor.direnc(f, sen.sicaklik) / sonum
     x = k**2 * Q1 * Q2
@@ -135,14 +174,25 @@ def baglanti(sistem, sen, konum, normal_robot, normal_sensor):
 
     v_isaret = w * k * np.sqrt(L1 * L2) * sistem.tx_akim
     r2 = sistem.sensor.direnc(f, sen.sicaklik)
-    v_gurultu = np.sqrt(4 * K_B * (273.15 + sen.sicaklik) * r2 * sistem.bant + sen.emi**2)
+    v_gurultu = np.sqrt(
+        4 * K_B * (273.15 + sen.sicaklik) * r2 * sistem.bant + sen.emi**2
+    )
     snr = (v_isaret / v_gurultu) ** 2
     ber = 0.5 * _erfc(np.sqrt(snr / 2))
 
-    durum = np.where(ber <= BER_GUVENLI, GUVENLI, np.where(ber <= BER_RISKLI, RISKLI, KOPUK))
+    durum = np.where(
+        ber <= BER_GUVENLI, GUVENLI, np.where(ber <= BER_RISKLI, RISKLI, KOPUK)
+    )
     durum = np.where((p_alinan < sistem.p_gerekli) & (durum == GUVENLI), RISKLI, durum)
-    return dict(d=d, k=k, verim=verim, p=p_alinan, snr_db=10 * np.log10(np.maximum(snr, 1e-12)),
-                ber=ber, durum=durum.astype(int))
+    return dict(
+        d=d,
+        k=k,
+        verim=verim,
+        p=p_alinan,
+        snr_db=10 * np.log10(np.maximum(snr, 1e-12)),
+        ber=ber,
+        durum=durum.astype(int),
+    )
 
 
 def snr_esigi_db(ber):
@@ -165,13 +215,18 @@ def eksen_normali(egim, yon=0.0):
 # ---------------------------------------------------------------- saha ve rota
 def yuzey(x, y, tepe=0.30, yayilim=0.38):
     kaba = 0.025 * np.sin(9 * x + 1.3) * np.cos(7 * y) + 0.015 * np.sin(17 * (x + y))
-    return tepe * np.exp(-(x**2 + y**2) / (2 * yayilim**2)) + kaba * np.exp(-(x**2 + y**2) / 1.2)
+    return tepe * np.exp(-(x**2 + y**2) / (2 * yayilim**2)) + kaba * np.exp(
+        -(x**2 + y**2) / 1.2
+    )
 
 
 def _ou(n, dt, tau, sigma, rng, carpan):
     z = np.zeros(n)
     for i in range(1, n):
-        z[i] = z[i - 1] * (1 - dt / tau) + sigma * np.sqrt(2 * dt / tau) * rng.standard_normal() * carpan[i]
+        z[i] = (
+            z[i - 1] * (1 - dt / tau)
+            + sigma * np.sqrt(2 * dt / tau) * rng.standard_normal() * carpan[i]
+        )
     return z
 
 
@@ -180,14 +235,29 @@ def yorunge(sen, sure=60.0, dt=0.1, tohum=0, sensor_egimi=20.0, aralik=0.07):
     rng = np.random.default_rng(tohum)
     n = int(sure / dt) + 1
     t = np.arange(n) * dt
-    nokta = np.array([[-0.75, -0.45], [-0.4, -0.2], [-0.12, 0.08], [0.0, 0.0],
-                      [0.15, -0.1], [0.4, 0.2], [0.75, 0.45]])
+    nokta = np.array(
+        [
+            [-0.75, -0.45],
+            [-0.4, -0.2],
+            [-0.12, 0.08],
+            [0.0, 0.0],
+            [0.15, -0.1],
+            [0.4, 0.2],
+            [0.75, 0.45],
+        ]
+    )
     ark = np.r_[0, np.cumsum(np.linalg.norm(np.diff(nokta, axis=0), axis=1))]
     s = (t / sure) ** 1.0
     s = 0.5 - 0.5 * np.cos(pi * s)
     xy = np.stack([np.interp(s * ark[-1], ark, nokta[:, i]) for i in range(2)], axis=1)
     cekirdek = np.ones(15) / 15
-    xy = np.stack([np.convolve(np.pad(xy[:, i], 7, mode="edge"), cekirdek, "valid") for i in range(2)], axis=1)
+    xy = np.stack(
+        [
+            np.convolve(np.pad(xy[:, i], 7, mode="edge"), cekirdek, "valid")
+            for i in range(2)
+        ],
+        axis=1,
+    )
 
     carpan = np.ones(n)
     for _ in range(sen.artci):
@@ -199,15 +269,27 @@ def yorunge(sen, sure=60.0, dt=0.1, tohum=0, sensor_egimi=20.0, aralik=0.07):
     gx = (yuzey(xy[:, 0] + h, xy[:, 1]) - yuzey(xy[:, 0] - h, xy[:, 1])) / (2 * h)
     gy = (yuzey(xy[:, 0], xy[:, 1] + h) - yuzey(xy[:, 0], xy[:, 1] - h)) / (2 * h)
     yuz_n = np.stack([-gx, -gy, np.ones(n)], axis=1)
-    yuz_n += np.stack([np.radians(_ou(n, dt, 0.5, sen.aci_sapma, rng, carpan)) for _ in range(2)] + [np.zeros(n)], axis=1)
+    yuz_n += np.stack(
+        [np.radians(_ou(n, dt, 0.5, sen.aci_sapma, rng, carpan)) for _ in range(2)]
+        + [np.zeros(n)],
+        axis=1,
+    )
     normal = yuz_n / np.linalg.norm(yuz_n, axis=1, keepdims=True)
 
-    konum = np.stack([xy[:, 0] + jx, xy[:, 1] + jy, yuzey(xy[:, 0], xy[:, 1]) + aralik + jz], axis=1)
+    konum = np.stack(
+        [xy[:, 0] + jx, xy[:, 1] + jy, yuzey(xy[:, 0], xy[:, 1]) + aralik + jz], axis=1
+    )
     konum[:, 2] = np.maximum(konum[:, 2], yuzey(xy[:, 0], xy[:, 1]) + 0.03)
     yon = np.gradient(xy, axis=0)
     yon = np.c_[yon, np.zeros(n)]
     yon /= np.maximum(np.linalg.norm(yon, axis=1, keepdims=True), 1e-9)
-    return dict(t=t, konum=konum, normal=normal, yon=yon, normal_sensor=eksen_normali(sensor_egimi, 30.0))
+    return dict(
+        t=t,
+        konum=konum,
+        normal=normal,
+        yon=yon,
+        normal_sensor=eksen_normali(sensor_egimi, 30.0),
+    )
 
 
 def zaman_serisi(sistem, sen, yor):
@@ -227,9 +309,16 @@ def ozet(ts, sistem):
     baglandi = np.flatnonzero(guvenli)
     ilk = None
     if len(baglandi):
-        sonra = np.flatnonzero(kopuk[baglandi[0]:])
+        sonra = np.flatnonzero(kopuk[baglandi[0] :])
         ilk = t[baglandi[0] + sonra[0]] if len(sonra) else None
-    en_uzun = max((len(g) for g in np.split(kopuk, np.flatnonzero(np.diff(kopuk)) + 1) if g.all()), default=0)
+    en_uzun = max(
+        (
+            len(g)
+            for g in np.split(kopuk, np.flatnonzero(np.diff(kopuk)) + 1)
+            if g.all()
+        ),
+        default=0,
+    )
     return dict(
         guvenilir_yuzde=100 * guvenli.mean(),
         ilk_baglanti_s=t[baglandi[0]] if len(baglandi) else None,
@@ -266,7 +355,9 @@ def harita(sistem, sen, eksen, n=32, d_max=1.0):
     egim = Y.ravel() if eksen == "aci" else np.zeros(D.size)
     kayma = Y.ravel() if eksen == "kayma" else np.zeros(D.size)
     konum = np.stack([kayma, np.zeros(D.size), D.ravel()], axis=1)
-    nr = np.stack([np.sin(np.radians(egim)), 0 * egim, np.cos(np.radians(egim))], axis=1)
+    nr = np.stack(
+        [np.sin(np.radians(egim)), 0 * egim, np.cos(np.radians(egim))], axis=1
+    )
     s = baglanti(sistem, sen, konum, nr, eksen_normali(0.0))
     sek = D.shape
     return d, y, {k: v.reshape(sek) for k, v in s.items()}
@@ -277,13 +368,15 @@ def senaryo_karsilastir(sistem, yor_fn, sensor_egimi=20.0):
     for ad, sen in SENARYOLAR.items():
         ts = zaman_serisi(sistem, sen, yor_fn(sen))
         o = ozet(ts, sistem)
-        satirlar.append({
-            "Senaryo": ad,
-            "Güvenilir süre (%)": round(o["guvenilir_yuzde"], 1),
-            "Maks. menzil (cm)": round(100 * menzil(sistem, sen), 1),
-            "Alınan enerji (mJ)": round(o["enerji_mj"], 2),
-            "Min. SNR (dB)": round(o["min_snr_db"], 1),
-        })
+        satirlar.append(
+            {
+                "Senaryo": ad,
+                "Güvenilir süre (%)": round(o["guvenilir_yuzde"], 1),
+                "Maks. menzil (cm)": round(100 * menzil(sistem, sen), 1),
+                "Alınan enerji (mJ)": round(o["enerji_mj"], 2),
+                "Min. SNR (dB)": round(o["min_snr_db"], 1),
+            }
+        )
     return satirlar
 
 
@@ -309,7 +402,13 @@ def adaptif_yorunge(sistem, sen, yor, adim_kazanci=0.35):
     for i in range(n):
         x, y = xy0[i] + ofset
         konum[i] = (x, y, yuzey(x, y) + z_ofset[i])
-        durum = baglanti(sistem, sen, konum[i:i + 1], yor["normal"][i:i + 1], yor["normal_sensor"])["durum"][0]
+        durum = baglanti(
+            sistem,
+            sen,
+            konum[i : i + 1],
+            yor["normal"][i : i + 1],
+            yor["normal_sensor"],
+        )["durum"][0]
         if durum == GUVENLI:
             son_iyi = np.array([x, y])
         elif son_iyi is not None:
